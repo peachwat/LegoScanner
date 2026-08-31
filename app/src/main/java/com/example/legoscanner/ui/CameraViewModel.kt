@@ -33,7 +33,11 @@ sealed interface ScanState {
         val photo: Bitmap,
         val setParts: List<PartRow>
     ) : ScanState
-    data class Failed(val reason: ScanErrorReason, val code: Int = 0) : ScanState
+    data class Failed(
+        val reason: ScanErrorReason,
+        val code: Int = 0,
+        val details: String? = null
+    ) : ScanState
 }
 
 enum class ScanErrorReason {
@@ -73,7 +77,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             } catch (_: NoNetworkException) {
                 ScanState.Failed(ScanErrorReason.NO_NETWORK)
             } catch (e: DetectionFailedException) {
-                ScanState.Failed(ScanErrorReason.SERVER_ERROR, e.code)
+                ScanState.Failed(ScanErrorReason.SERVER_ERROR, e.code, e.serverMessage)
             } catch (_: Exception) {
                 ScanState.Failed(ScanErrorReason.UNKNOWN)
             }

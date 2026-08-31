@@ -9,7 +9,7 @@ import retrofit2.HttpException
 import java.io.IOException
 
 class RoboflowNotConfiguredException : Exception()
-class DetectionFailedException(val code: Int) : Exception()
+class DetectionFailedException(val code: Int, val serverMessage: String?) : Exception()
 
 class DetectionRepository(private val api: RoboflowApi = ApiClient.roboflow) {
 
@@ -29,7 +29,10 @@ class DetectionRepository(private val api: RoboflowApi = ApiClient.roboflow) {
         val response = try {
             api.detect(url, body)
         } catch (e: HttpException) {
-            throw DetectionFailedException(e.code())
+            val serverMessage = runCatching {
+                e.response()?.errorBody()?.string()?.take(300)
+            }.getOrNull()
+            throw DetectionFailedException(e.code(), serverMessage)
         } catch (_: IOException) {
             throw NoNetworkException()
         }

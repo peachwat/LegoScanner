@@ -201,6 +201,16 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
         }
     }
 
+    private fun renderFailed(state: ScanState.Failed) {
+        resultPanel.visibility = View.GONE
+        scanProgress.visibility = View.GONE
+        captureButton.isEnabled = true
+        pickButton.isEnabled = true
+
+        val base = errorMessage(state.reason, state.code)
+        showStatus(if (state.details.isNullOrBlank()) base else "$base\n${state.details}")
+    }
+
     private fun renderIdle() {
         resultPanel.visibility = View.GONE
         scanProgress.visibility = View.GONE
@@ -272,14 +282,6 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
             .setItems(labels) { _, index -> viewModel.correct(detection, parts[index]) }
             .setNegativeButton(android.R.string.cancel) { _, _ -> viewModel.dismiss(detection) }
             .show()
-    }
-
-    private fun renderFailed(state: ScanState.Failed) {
-        resultPanel.visibility = View.GONE
-        scanProgress.visibility = View.GONE
-        captureButton.isEnabled = true
-        pickButton.isEnabled = true
-        showStatus(errorMessage(state.reason, state.code))
     }
 
     private fun errorMessage(reason: ScanErrorReason, code: Int): String = when (reason) {
