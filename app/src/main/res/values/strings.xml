@@ -52,6 +52,7 @@
     <string name="confidence_review">do sprawdzenia</string>
     <string name="confidence_low">niepewne</string>
     <string name="result_nothing">Nie rozpoznano żadnego elementu z tego zestawu.</string>
+    <string name="zoom_hint">Rozsuń palce, aby powiększyć · 2× stuknij = cały widok</string>
     <string name="scan_photo_description">Zdjęcie z zaznaczonymi elementami</string>
     <string name="review_confirm">Tak, to ten klocek</string>
     <string name="review_correct">Nie, popraw ręcznie</string>

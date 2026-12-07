@@ -2,6 +2,7 @@ package com.example.legoscanner
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.View
 import android.widget.ImageView
@@ -32,6 +33,7 @@ import com.example.legoscanner.data.PartRow
 import com.example.legoscanner.data.ScanResult
 import com.example.legoscanner.ui.CameraViewModel
 import com.example.legoscanner.ui.DetectionOverlayView
+import com.example.legoscanner.ui.ZoomableFrameLayout
 import com.example.legoscanner.ui.DetectionsAdapter
 import com.example.legoscanner.ui.ScanErrorReason
 import com.example.legoscanner.ui.ScanState
@@ -61,6 +63,8 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
     private lateinit var resultImage: ImageView
     private lateinit var resultHeader: TextView
     private lateinit var detectionOverlay: DetectionOverlayView
+    private lateinit var resultZoom: ZoomableFrameLayout
+    private var shownPhoto: Bitmap? = null
     private lateinit var detectionsList: RecyclerView
 
     private var imageCapture: ImageCapture? = null
@@ -105,6 +109,8 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
         resultImage = view.findViewById(R.id.resultImage)
         resultHeader = view.findViewById(R.id.resultHeader)
         detectionOverlay = view.findViewById(R.id.detectionOverlay)
+        resultZoom = view.findViewById(R.id.resultZoom)
+        resultZoom.onZoomChanged = { detectionOverlay.setZoom(it) }
         detectionsList = view.findViewById(R.id.detectionsList)
     }
 
@@ -218,6 +224,8 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
         captureButton.isEnabled = true
         pickButton.isEnabled = true
         detectionOverlay.clear()
+        shownPhoto = null
+        resultZoom.reset()
     }
 
     private fun renderAnalyzing() {
@@ -236,7 +244,13 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
         captureButton.isEnabled = true
         pickButton.isEnabled = true
 
-        resultImage.setImageBitmap(state.photo)
+        if (state.photo !== shownPhoto) {
+            // Nowe zdjęcie: pokazujemy je w całości. Przy potwierdzaniu klocków
+            // na tym samym zdjęciu powiększenie zostaje.
+            shownPhoto = state.photo
+            resultImage.setImageBitmap(state.photo)
+            resultZoom.reset()
+        }
         detectionOverlay.setDetections(
             state.result.accepted,
             state.result.imageWidth,
