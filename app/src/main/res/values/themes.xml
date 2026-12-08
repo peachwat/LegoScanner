@@ -1,9 +1,184 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
+    <!-- Część wspólna motywu. Kolory palet: values/colors.xml (jasne) i values-night/colors.xml (ciemne). -->
     <style name="Base.Theme.LegoScanner" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your light theme here. -->
-        <!-- <item name="colorPrimary">@color/my_light_primary</item> -->
+        <item name="colorError">@color/app_error</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 
-    <style name="Theme.LegoScanner" parent="Base.Theme.LegoScanner"/>
+    <!-- Paleta "Szafir (niebieska)" -->
+    <style name="Theme.LegoScanner.Blue" parent="Base.Theme.LegoScanner">
+        <item name="colorPrimary">@color/blue_primary</item>
+        <item name="colorOnPrimary">@color/blue_on_primary</item>
+        <item name="colorPrimaryContainer">@color/blue_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/blue_on_primary_container</item>
+        <item name="colorSecondary">@color/blue_secondary</item>
+        <item name="colorOnSecondary">@color/blue_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/blue_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/blue_on_secondary_container</item>
+        <item name="android:colorBackground">@color/blue_background</item>
+        <item name="colorOnBackground">@color/blue_on_background</item>
+        <item name="colorSurface">@color/blue_background</item>
+        <item name="colorOnSurface">@color/blue_on_background</item>
+        <item name="colorSurfaceVariant">@color/blue_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/blue_on_surface_variant</item>
+        <item name="colorOutline">@color/blue_outline</item>
+        <item name="lsSurfaceContainer">@color/blue_surface_container</item>
+        <item name="android:statusBarColor">@color/blue_background</item>
+        <item name="android:navigationBarColor">@color/blue_surface_container</item>
+        <item name="lsAccentText">@color/blue_accent_text</item>
+        <item name="colorSurfaceContainerLowest">@color/blue_surface_lowest</item>
+        <item name="colorSurfaceContainerLow">@color/blue_surface_low</item>
+        <item name="colorSurfaceContainer">@color/blue_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/blue_surface_high</item>
+        <item name="colorSurfaceContainerHighest">@color/blue_surface_highest</item>
+        <item name="colorSurfaceDim">@color/blue_surface_dim</item>
+        <item name="colorSurfaceBright">@color/blue_surface_bright</item>
+        <item name="colorSurfaceInverse">@color/blue_inverse_surface</item>
+        <item name="colorOnSurfaceInverse">@color/blue_inverse_on_surface</item>
+        <item name="colorPrimaryInverse">@color/blue_inverse_primary</item>
+        <item name="colorTertiary">@color/blue_secondary</item>
+        <item name="colorOnTertiary">@color/blue_on_secondary</item>
+        <item name="colorTertiaryContainer">@color/blue_secondary_container</item>
+        <item name="colorOnTertiaryContainer">@color/blue_on_secondary_container</item>
+        <item name="colorPrimaryVariant">@color/blue_primary</item>
+        <item name="colorSecondaryVariant">@color/blue_secondary</item>
+    </style>
+
+    <!-- Paleta "Lawenda (różowo-fioletowa)" -->
+    <style name="Theme.LegoScanner.Pink" parent="Base.Theme.LegoScanner">
+        <item name="colorPrimary">@color/pink_primary</item>
+        <item name="colorOnPrimary">@color/pink_on_primary</item>
+        <item name="colorPrimaryContainer">@color/pink_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/pink_on_primary_container</item>
+        <item name="colorSecondary">@color/pink_secondary</item>
+        <item name="colorOnSecondary">@color/pink_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/pink_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/pink_on_secondary_container</item>
+        <item name="android:colorBackground">@color/pink_background</item>
+        <item name="colorOnBackground">@color/pink_on_background</item>
+        <item name="colorSurface">@color/pink_background</item>
+        <item name="colorOnSurface">@color/pink_on_background</item>
+        <item name="colorSurfaceVariant">@color/pink_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/pink_on_surface_variant</item>
+        <item name="colorOutline">@color/pink_outline</item>
+        <item name="lsSurfaceContainer">@color/pink_surface_container</item>
+        <item name="android:statusBarColor">@color/pink_background</item>
+        <item name="android:navigationBarColor">@color/pink_surface_container</item>
+        <item name="lsAccentText">@color/pink_accent_text</item>
+        <item name="colorSurfaceContainerLowest">@color/pink_surface_lowest</item>
+        <item name="colorSurfaceContainerLow">@color/pink_surface_low</item>
+        <item name="colorSurfaceContainer">@color/pink_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/pink_surface_high</item>
+        <item name="colorSurfaceContainerHighest">@color/pink_surface_highest</item>
+        <item name="colorSurfaceDim">@color/pink_surface_dim</item>
+        <item name="colorSurfaceBright">@color/pink_surface_bright</item>
+        <item name="colorSurfaceInverse">@color/pink_inverse_surface</item>
+        <item name="colorOnSurfaceInverse">@color/pink_inverse_on_surface</item>
+        <item name="colorPrimaryInverse">@color/pink_inverse_primary</item>
+        <item name="colorTertiary">@color/pink_secondary</item>
+        <item name="colorOnTertiary">@color/pink_on_secondary</item>
+        <item name="colorTertiaryContainer">@color/pink_secondary_container</item>
+        <item name="colorOnTertiaryContainer">@color/pink_on_secondary_container</item>
+        <item name="colorPrimaryVariant">@color/pink_primary</item>
+        <item name="colorSecondaryVariant">@color/pink_secondary</item>
+    </style>
+
+    <!-- Paleta "Cytryna (żółta)" -->
+    <style name="Theme.LegoScanner.Lemon" parent="Base.Theme.LegoScanner">
+        <item name="colorPrimary">@color/lemon_primary</item>
+        <item name="colorOnPrimary">@color/lemon_on_primary</item>
+        <item name="colorPrimaryContainer">@color/lemon_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/lemon_on_primary_container</item>
+        <item name="colorSecondary">@color/lemon_secondary</item>
+        <item name="colorOnSecondary">@color/lemon_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/lemon_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/lemon_on_secondary_container</item>
+        <item name="android:colorBackground">@color/lemon_background</item>
+        <item name="colorOnBackground">@color/lemon_on_background</item>
+        <item name="colorSurface">@color/lemon_background</item>
+        <item name="colorOnSurface">@color/lemon_on_background</item>
+        <item name="colorSurfaceVariant">@color/lemon_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/lemon_on_surface_variant</item>
+        <item name="colorOutline">@color/lemon_outline</item>
+        <item name="lsSurfaceContainer">@color/lemon_surface_container</item>
+        <item name="android:statusBarColor">@color/lemon_background</item>
+        <item name="android:navigationBarColor">@color/lemon_surface_container</item>
+        <item name="lsAccentText">@color/lemon_accent_text</item>
+        <item name="colorSurfaceContainerLowest">@color/lemon_surface_lowest</item>
+        <item name="colorSurfaceContainerLow">@color/lemon_surface_low</item>
+        <item name="colorSurfaceContainer">@color/lemon_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/lemon_surface_high</item>
+        <item name="colorSurfaceContainerHighest">@color/lemon_surface_highest</item>
+        <item name="colorSurfaceDim">@color/lemon_surface_dim</item>
+        <item name="colorSurfaceBright">@color/lemon_surface_bright</item>
+        <item name="colorSurfaceInverse">@color/lemon_inverse_surface</item>
+        <item name="colorOnSurfaceInverse">@color/lemon_inverse_on_surface</item>
+        <item name="colorPrimaryInverse">@color/lemon_inverse_primary</item>
+        <item name="colorTertiary">@color/lemon_secondary</item>
+        <item name="colorOnTertiary">@color/lemon_on_secondary</item>
+        <item name="colorTertiaryContainer">@color/lemon_secondary_container</item>
+        <item name="colorOnTertiaryContainer">@color/lemon_on_secondary_container</item>
+        <item name="colorPrimaryVariant">@color/lemon_primary</item>
+        <item name="colorSecondaryVariant">@color/lemon_secondary</item>
+    </style>
+
+    <!-- Paleta "Szmaragd (zielona)" -->
+    <style name="Theme.LegoScanner.Green" parent="Base.Theme.LegoScanner">
+        <item name="colorPrimary">@color/green_primary</item>
+        <item name="colorOnPrimary">@color/green_on_primary</item>
+        <item name="colorPrimaryContainer">@color/green_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/green_on_primary_container</item>
+        <item name="colorSecondary">@color/green_secondary</item>
+        <item name="colorOnSecondary">@color/green_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/green_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/green_on_secondary_container</item>
+        <item name="android:colorBackground">@color/green_background</item>
+        <item name="colorOnBackground">@color/green_on_background</item>
+        <item name="colorSurface">@color/green_background</item>
+        <item name="colorOnSurface">@color/green_on_background</item>
+        <item name="colorSurfaceVariant">@color/green_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/green_on_surface_variant</item>
+        <item name="colorOutline">@color/green_outline</item>
+        <item name="lsSurfaceContainer">@color/green_surface_container</item>
+        <item name="android:statusBarColor">@color/green_background</item>
+        <item name="android:navigationBarColor">@color/green_surface_container</item>
+        <item name="lsAccentText">@color/green_accent_text</item>
+        <item name="colorSurfaceContainerLowest">@color/green_surface_lowest</item>
+        <item name="colorSurfaceContainerLow">@color/green_surface_low</item>
+        <item name="colorSurfaceContainer">@color/green_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/green_surface_high</item>
+        <item name="colorSurfaceContainerHighest">@color/green_surface_highest</item>
+        <item name="colorSurfaceDim">@color/green_surface_dim</item>
+        <item name="colorSurfaceBright">@color/green_surface_bright</item>
+        <item name="colorSurfaceInverse">@color/green_inverse_surface</item>
+        <item name="colorOnSurfaceInverse">@color/green_inverse_on_surface</item>
+        <item name="colorPrimaryInverse">@color/green_inverse_primary</item>
+        <item name="colorTertiary">@color/green_secondary</item>
+        <item name="colorOnTertiary">@color/green_on_secondary</item>
+        <item name="colorTertiaryContainer">@color/green_secondary_container</item>
+        <item name="colorOnTertiaryContainer">@color/green_on_secondary_container</item>
+        <item name="colorPrimaryVariant">@color/green_primary</item>
+        <item name="colorSecondaryVariant">@color/green_secondary</item>
+    </style>
+
+    <!-- Motyw z manifestu; właściwa paleta jest ustawiana w MainActivity. -->
+    <style name="Theme.LegoScanner" parent="Theme.LegoScanner.Blue"/>
+
+    <!-- Przyciski na podglądzie aparatu (białe na ciemnym tle w obu motywach) -->
+    <style name="Widget.LegoScanner.CameraOutlinedButton" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:textColor">@color/white</item>
+        <item name="strokeColor">#B3FFFFFF</item>
+        <item name="iconTint">@color/white</item>
+        <item name="backgroundTint">@color/camera_toggle_bg</item>
+    </style>
+
+    <!-- Przycisk tekstowy w kolorze akcentu (czytelny także w żółtej palecie) -->
+    <style name="Widget.LegoScanner.TextButton" parent="Widget.Material3.Button.TextButton">
+        <item name="android:textColor">?attr/lsAccentText</item>
+    </style>
+
+    <!-- Nagłówek sekcji -->
+    <style name="TextAppearance.LegoScanner.Title" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:textStyle">bold</item>
+    </style>
 </resources>

@@ -44,6 +44,7 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
             counted = all.sumOf { it.counted },
             modelErrors = all.sumOf { it.modelErrors },
             averageConfidence = all.flatMap { it.entries }
+                .filter { it.status != com.example.legoscanner.data.DetectionStatus.MANUAL.name }
                 .map { it.confidence }
                 .takeIf { it.isNotEmpty() }
                 ?.average()

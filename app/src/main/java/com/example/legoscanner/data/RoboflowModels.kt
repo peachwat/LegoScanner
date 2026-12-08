@@ -49,7 +49,9 @@ enum class DetectionStatus {
     NEEDS_REVIEW,
     CONFIRMED,
     CORRECTED,
-    DISMISSED
+    DISMISSED,
+    /** Klocek pominięty przez model i zaznaczony ręcznie przez użytkownika. */
+    MANUAL
 }
 
 data class RejectedDetection(
@@ -67,7 +69,11 @@ data class ScanResult(
     val detections: List<Detection>,
     val rejected: List<RejectedDetection>,
     val imageWidth: Int,
-    val imageHeight: Int
+    val imageHeight: Int,
+    /** Nazwa modelu, który wykonał rozpoznanie. */
+    val modelName: String = "",
+    /** Czas rozpoznania w ms (dla chmury razem z wysłaniem zdjęcia). */
+    val inferenceMs: Long = 0
 ) {
     val accepted: List<Detection>
         get() = detections.filter { it.status != DetectionStatus.DISMISSED }

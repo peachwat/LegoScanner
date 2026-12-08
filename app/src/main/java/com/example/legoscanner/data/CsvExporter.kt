@@ -30,11 +30,11 @@ object CsvExporter {
     fun buildCsv(records: List<ScanRecord>): String = buildString {
         appendLine(
             listOf(
-                "scan_id", "timestamp", "set_num",
+                "scan_id", "timestamp", "set_num", "model", "inference_ms",
                 "part_num", "part_name", "color_name",
                 "confidence", "color_ambiguous", "status",
                 "corrected_to_part", "corrected_to_color",
-                "scan_detected", "scan_counted", "scan_model_errors",
+                "scan_detected", "scan_counted", "scan_model_errors", "scan_missed_by_model",
                 "scan_rejected_not_in_set", "scan_rejected_low_confidence",
                 "scan_avg_confidence"
             ).joinToString(";")
@@ -47,8 +47,9 @@ object CsvExporter {
                 appendLine(
                     listOf(
                         record.id, time, record.setNum,
+                        escape(record.model.orEmpty()), record.inferenceMs,
                         "", "", "", "", "", "NO_DETECTIONS", "", "",
-                        0, 0, 0,
+                        0, record.counted, 0, record.missedByModel,
                         record.rejectedNotInSet, record.rejectedLowConfidence,
                         format(0f)
                     ).joinToString(";")
@@ -62,6 +63,8 @@ object CsvExporter {
                         record.id,
                         time,
                         record.setNum,
+                        escape(record.model.orEmpty()),
+                        record.inferenceMs,
                         entry.partNum,
                         escape(entry.partName),
                         escape(entry.colorName),
@@ -73,6 +76,7 @@ object CsvExporter {
                         record.detected,
                         record.counted,
                         record.modelErrors,
+                        record.missedByModel,
                         record.rejectedNotInSet,
                         record.rejectedLowConfidence,
                         format(record.averageConfidence)

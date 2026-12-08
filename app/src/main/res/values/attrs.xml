@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tło paska nawigacji i nagłówków (zależne od palety) -->
+    <attr name="lsSurfaceContainer" format="color|reference"/>
+    <!-- Kolor tekstu i obwódek akcentu na zwykłym tle -->
+    <attr name="lsAccentText" format="color|reference"/>
+</resources>

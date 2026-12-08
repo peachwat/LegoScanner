@@ -53,13 +53,20 @@ class HistoryAdapter(
                 (record.averageConfidence * 100).toInt()
             )
 
-            errors.text = context.getString(
-                R.string.history_record_errors,
-                record.modelErrors,
-                record.rejectedNotInSet
-            )
+            errors.text = buildString {
+                append(
+                    context.getString(
+                        R.string.history_record_errors,
+                        record.modelErrors,
+                        record.rejectedNotInSet
+                    )
+                )
+                if (record.missedByModel > 0) {
+                    append(context.getString(R.string.history_record_missed, record.missedByModel))
+                }
+            }
             errors.setTextColor(
-                if (record.modelErrors > 0) Color.parseColor("#C62828")
+                if (record.modelErrors > 0 || record.missedByModel > 0) Color.parseColor("#C62828")
                 else Color.parseColor("#2E7D32")
             )
 

@@ -3,17 +3,17 @@
 
     <item
             android:id="@+id/homeFragment"
-            android:icon="@android:drawable/ic_menu_compass"
-            android:title="Home"/>
+            android:icon="@drawable/ic_nav_set"
+            android:title="@string/nav_set"/>
 
     <item
             android:id="@+id/cameraFragment"
-            android:icon="@android:drawable/ic_menu_camera"
-            android:title="Kamera"/>
+            android:icon="@drawable/ic_nav_scan"
+            android:title="@string/nav_scan"/>
 
     <item
             android:id="@+id/historyFragment"
-            android:icon="@android:drawable/ic_menu_recent_history"
-            android:title="Historia"/>
+            android:icon="@drawable/ic_nav_history"
+            android:title="@string/nav_history"/>
 
 </menu>

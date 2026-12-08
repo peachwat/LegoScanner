@@ -34,6 +34,11 @@ android {
         buildConfig = true
     }
 
+    // Model .tflite nie powinien być kompresowany w APK.
+    androidResources {
+        noCompress += "tflite"
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -77,6 +82,9 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$cameraX")
     implementation("androidx.camera:camera-lifecycle:$cameraX")
     implementation("androidx.camera:camera-view:$cameraX")
+
+    // Lokalny model rozpoznawania (LiteRT, dawniej TensorFlow Lite) – tryb offline
+    implementation("com.google.ai.edge.litert:litert:1.4.0")
 
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")

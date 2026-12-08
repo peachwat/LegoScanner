@@ -1,44 +1,29 @@
 package com.example.legoscanner.data
 
 import android.graphics.Bitmap
+import android.os.SystemClock
 import com.example.legoscanner.Config
 import com.example.legoscanner.util.ColorMatcher
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
-import retrofit2.HttpException
-import java.io.IOException
+import com.example.legoscanner.util.DuplicateFilter
 
-class RoboflowNotConfiguredException : Exception()
-class DetectionFailedException(val code: Int, val serverMessage: String?) : Exception()
-
-class DetectionRepository(private val api: RoboflowApi = ApiClient.roboflow) {
+/**
+ * Łączy wynik modelu (dowolnego – chmurowego lub lokalnego) z inwentarzem zestawu:
+ * odrzuca klasy spoza zestawu i niepewne detekcje, a kolor dobiera algorytmem ColorMatcher.
+ */
+class DetectionRepository {
 
     suspend fun detect(
+        detector: Detector,
         imageBase64: String,
         photo: Bitmap,
         setParts: List<PartRow>
     ): ScanResult {
-        val apiKey = Config.roboflowApiKey
-        val modelId = Config.roboflowModelId
+        val started = SystemClock.elapsedRealtime()
+        val raw = detector.detect(photo, imageBase64)
+        val elapsedMs = SystemClock.elapsedRealtime() - started
 
-        if (apiKey.isBlank() || modelId.isBlank()) throw RoboflowNotConfiguredException()
-
-        val url = "https://serverless.roboflow.com/$modelId?api_key=$apiKey"
-        val body = imageBase64.toRequestBody(FORM_URLENCODED)
-
-        val response = try {
-            api.detect(url, body)
-        } catch (e: HttpException) {
-            val serverMessage = runCatching {
-                e.response()?.errorBody()?.string()?.take(300)
-            }.getOrNull()
-            throw DetectionFailedException(e.code(), serverMessage)
-        } catch (_: IOException) {
-            throw NoNetworkException()
-        }
-
-        val sourceWidth = response.image?.width ?: photo.width
-        val sourceHeight = response.image?.height ?: photo.height
+        val sourceWidth = raw.imageWidth
+        val sourceHeight = raw.imageHeight
         val toBitmapX = photo.width.toFloat() / sourceWidth
         val toBitmapY = photo.height.toFloat() / sourceHeight
 
@@ -46,7 +31,10 @@ class DetectionRepository(private val api: RoboflowApi = ApiClient.roboflow) {
         val detections = mutableListOf<Detection>()
         val rejected = mutableListOf<RejectedDetection>()
 
-        response.predictions.forEachIndexed { index, prediction ->
+        // Jedna ramka na klocek – usuwamy duplikaty niezależnie od modelu i klasy.
+        val predictions = DuplicateFilter.apply(raw.predictions)
+
+        predictions.forEachIndexed { index, prediction ->
             val partNum = ClassMapping.toPartNum(prediction.className)
             val candidates = partsByNumber[partNum].orEmpty()
 
@@ -111,12 +99,13 @@ class DetectionRepository(private val api: RoboflowApi = ApiClient.roboflow) {
             detections = detections.sortedByDescending { it.confidence },
             rejected = rejected,
             imageWidth = sourceWidth,
-            imageHeight = sourceHeight
+            imageHeight = sourceHeight,
+            modelName = detector.displayName,
+            inferenceMs = elapsedMs
         )
     }
 
     private companion object {
         const val MIN_CONFIDENCE = 0.30f
-        val FORM_URLENCODED = "application/x-www-form-urlencoded".toMediaType()
     }
 }

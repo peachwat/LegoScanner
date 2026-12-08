@@ -3,12 +3,14 @@ package com.example.legoscanner
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.RectF
 import android.os.Bundle
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -26,7 +28,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import androidx.appcompat.app.AlertDialog
 import com.example.legoscanner.data.Detection
 import com.example.legoscanner.data.DetectionStatus
 import com.example.legoscanner.data.PartRow
@@ -35,10 +36,14 @@ import com.example.legoscanner.ui.CameraViewModel
 import com.example.legoscanner.ui.DetectionOverlayView
 import com.example.legoscanner.ui.ZoomableFrameLayout
 import com.example.legoscanner.ui.DetectionsAdapter
+import com.example.legoscanner.ui.PartPickerSheet
+import com.example.legoscanner.ui.ManualBoxView
 import com.example.legoscanner.ui.ScanErrorReason
 import com.example.legoscanner.ui.ScanState
 import com.example.legoscanner.util.ImageUtils
+import com.example.legoscanner.data.ModelChoice
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
 import kotlinx.coroutines.launch
 
 class CameraFragment : Fragment(R.layout.fragment_camera) {
@@ -47,8 +52,13 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
 
     private val detectionsAdapter = DetectionsAdapter(
         onConfirm = { viewModel.confirm(it) },
-        onCorrect = { showManualPicker(it) }
+        onCorrect = { showManualPicker(it) },
+        onSelect = { toggleHighlight(it) },
+        onChange = { showChangePicker(it) }
     )
+
+    /** Klocek wybrany na liście – jego ramka jest niebieska. */
+    private var selectedDetectionId: Int? = null
 
     private lateinit var previewView: PreviewView
     private lateinit var permissionPanel: LinearLayout
@@ -56,6 +66,7 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
     private lateinit var captureButton: MaterialButton
     private lateinit var pickButton: MaterialButton
     private lateinit var scanAgainButton: MaterialButton
+    private lateinit var modelToggle: MaterialButtonToggleGroup
     private lateinit var scanStatus: TextView
     private lateinit var scanProgress: ProgressBar
     private lateinit var hint: TextView
@@ -64,6 +75,9 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
     private lateinit var resultHeader: TextView
     private lateinit var detectionOverlay: DetectionOverlayView
     private lateinit var resultZoom: ZoomableFrameLayout
+    private lateinit var manualBoxView: ManualBoxView
+    private lateinit var manualButton: MaterialButton
+    private lateinit var zoomHint: TextView
     private var shownPhoto: Bitmap? = null
     private lateinit var detectionsList: RecyclerView
 
@@ -90,6 +104,7 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
         bindViews(view)
         setupList()
         setupButtons()
+        setupModelToggle()
         observeScanState()
 
         if (hasCameraPermission()) startCamera() else requestCameraPermission()
@@ -102,6 +117,7 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
         captureButton = view.findViewById(R.id.btn_capture)
         pickButton = view.findViewById(R.id.btn_pick)
         scanAgainButton = view.findViewById(R.id.btn_scan_again)
+        modelToggle = view.findViewById(R.id.modelToggle)
         scanStatus = view.findViewById(R.id.scanStatus)
         scanProgress = view.findViewById(R.id.scanProgress)
         hint = view.findViewById(R.id.hint)
@@ -110,7 +126,15 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
         resultHeader = view.findViewById(R.id.resultHeader)
         detectionOverlay = view.findViewById(R.id.detectionOverlay)
         resultZoom = view.findViewById(R.id.resultZoom)
-        resultZoom.onZoomChanged = { detectionOverlay.setZoom(it) }
+        manualBoxView = view.findViewById(R.id.manualBoxView)
+        manualButton = view.findViewById(R.id.btn_manual)
+        zoomHint = view.findViewById(R.id.zoomHint)
+        resultZoom.onZoomChanged = {
+            detectionOverlay.setZoom(it)
+            manualBoxView.setZoom(it)
+        }
+        manualButton.setOnClickListener { setManualMode(!manualBoxView.drawingEnabled) }
+        manualBoxView.onBoxDrawn = { onManualBoxDrawn(it) }
         detectionsList = view.findViewById(R.id.detectionsList)
     }
 
@@ -127,6 +151,31 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
             imagePickerLauncher.launch(
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
             )
+        }
+    }
+
+    private fun setupModelToggle() {
+        val offlineButton = modelToggle.findViewById<MaterialButton>(R.id.btn_model_offline)
+        if (!viewModel.offlineModelAvailable) {
+            offlineButton.isEnabled = false
+            if (viewModel.modelChoice.value == ModelChoice.OFFLINE) {
+                viewModel.selectModel(ModelChoice.CLOUD)
+            }
+        }
+
+        modelToggle.check(
+            when (viewModel.modelChoice.value) {
+                ModelChoice.CLOUD -> R.id.btn_model_cloud
+                ModelChoice.OFFLINE -> R.id.btn_model_offline
+            }
+        )
+
+        modelToggle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            when (checkedId) {
+                R.id.btn_model_cloud -> viewModel.selectModel(ModelChoice.CLOUD)
+                R.id.btn_model_offline -> viewModel.selectModel(ModelChoice.OFFLINE)
+            }
         }
     }
 
@@ -226,6 +275,8 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
         detectionOverlay.clear()
         shownPhoto = null
         resultZoom.reset()
+        setHighlight(null)
+        setManualMode(false)
     }
 
     private fun renderAnalyzing() {
@@ -250,6 +301,8 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
             shownPhoto = state.photo
             resultImage.setImageBitmap(state.photo)
             resultZoom.reset()
+            setHighlight(null)
+            setManualMode(false)
         }
         detectionOverlay.setDetections(
             state.result.accepted,
@@ -257,17 +310,71 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
             state.result.imageHeight
         )
         detectionsAdapter.submitList(state.result.detections)
-        resultHeader.text = headerText(state.result)
+        resultHeader.text = buildString {
+            append(headerText(state.result))
+            if (state.result.modelName.isNotEmpty()) {
+                append('\n')
+                append(
+                    getString(
+                        R.string.result_model_format,
+                        state.result.modelName,
+                        state.result.inferenceMs.toInt()
+                    )
+                )
+            }
+        }
         resultPanel.visibility = View.VISIBLE
     }
 
-    private fun headerText(result: ScanResult): String {
+    /** Tryb ręcznego zaznaczania klocka pominiętego przez model. */
+    private fun setManualMode(enabled: Boolean) {
+        manualBoxView.drawingEnabled = enabled
+        manualButton.setText(if (enabled) R.string.manual_cancel else R.string.manual_add)
+        zoomHint.setText(if (enabled) R.string.manual_hint else R.string.zoom_hint)
+    }
+
+    private fun onManualBoxDrawn(viewRect: RectF) {
+        setManualMode(false)
+        val sourceBox = detectionOverlay.viewToSource(viewRect)
+        if (sourceBox == null || currentSetParts.isEmpty()) {
+            Toast.makeText(requireContext(), R.string.manual_outside_photo, Toast.LENGTH_SHORT).show()
+            return
+        }
+        PartPickerSheet(
+            context = requireContext(),
+            subtitle = getString(R.string.manual_pick_subtitle),
+            suggestedPartNum = null,
+            parts = currentSetParts,
+            onPicked = { part -> viewModel.addManual(sourceBox, part) }
+        ).show()
+    }
+
+        /** Kliknięcie tego samego klocka drugi raz wyłącza wyróżnienie, innego – przenosi je. */
+    private fun toggleHighlight(detection: Detection) {
+        if (selectedDetectionId == detection.id) {
+            setHighlight(null)
+            resultZoom.animateReset()
+        } else {
+            setHighlight(detection.id)
+            // Przybliżenie i przesunięcie zdjęcia na wybrany klocek.
+            detectionOverlay.sourceToView(detection.box)?.let { resultZoom.zoomToRect(it) }
+        }
+    }
+
+    private fun setHighlight(id: Int?) {
+        selectedDetectionId = id
+        detectionsAdapter.selectedId = id
+        detectionOverlay.setHighlighted(id)
+    }
+
+        private fun headerText(result: ScanResult): String {
         if (result.detections.isEmpty()) return getString(R.string.result_nothing)
 
         val counted = result.detections.count {
             it.status == DetectionStatus.AUTO_ACCEPTED ||
                 it.status == DetectionStatus.CONFIRMED ||
-                it.status == DetectionStatus.CORRECTED
+                it.status == DetectionStatus.CORRECTED ||
+                it.status == DetectionStatus.MANUAL
         }
         return getString(
             R.string.result_summary_format,
@@ -281,26 +388,39 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
         val parts = currentSetParts
         if (parts.isEmpty()) return
 
-        val labels = parts.map { part ->
-            getString(
-                R.string.pick_part_format,
-                part.name,
-                part.colorName,
-                part.found,
-                part.required
-            )
-        }.toTypedArray()
-
-        AlertDialog.Builder(requireContext())
-            .setTitle(R.string.review_pick_title)
-            .setItems(labels) { _, index -> viewModel.correct(detection, parts[index]) }
-            .setNegativeButton(android.R.string.cancel) { _, _ -> viewModel.dismiss(detection) }
-            .show()
+        PartPickerSheet(
+            context = requireContext(),
+            detection = detection,
+            parts = parts,
+            onPicked = { viewModel.correct(detection, it) },
+            onDismissDetection = { viewModel.dismiss(detection) }
+        ).show()
     }
 
-    private fun errorMessage(reason: ScanErrorReason, code: Int): String = when (reason) {
+    /** Zmiana klocka już zaliczonego – ten sam panel wyboru, z aktualnym wyborem w podtytule. */
+    private fun showChangePicker(detection: Detection) {
+        val parts = currentSetParts
+        if (parts.isEmpty()) return
+
+        PartPickerSheet(
+            context = requireContext(),
+            subtitle = getString(
+                R.string.change_pick_subtitle_format,
+                detection.matchedPart.name,
+                detection.matchedPart.colorName
+            ),
+            suggestedPartNum = detection.partNum,
+            parts = parts,
+            onPicked = { viewModel.change(detection, it) },
+            onDismissDetection = { viewModel.dismiss(detection) }
+        ).show()
+    }
+
+        private fun errorMessage(reason: ScanErrorReason, code: Int): String = when (reason) {
         ScanErrorReason.NOT_CONFIGURED -> getString(R.string.scan_error_not_configured)
         ScanErrorReason.NO_NETWORK -> getString(R.string.scan_error_no_network)
+        ScanErrorReason.MODEL_MISSING -> getString(R.string.scan_error_model_missing)
+        ScanErrorReason.MODEL_UNSUPPORTED -> getString(R.string.scan_error_model_unsupported)
         ScanErrorReason.SERVER_ERROR -> getString(R.string.scan_error_server, code)
         ScanErrorReason.IMAGE_READ -> getString(R.string.camera_pick_failed)
         ScanErrorReason.UNKNOWN -> getString(R.string.scan_error_unknown)

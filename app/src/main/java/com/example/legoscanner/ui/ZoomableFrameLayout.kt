@@ -1,11 +1,15 @@
 package com.example.legoscanner.ui
 
+import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
+import kotlin.math.min
 
 /**
  * Kontener, który pozwala powiększać (gest dwoma palcami) i przesuwać swoją zawartość.
@@ -49,7 +53,7 @@ class ZoomableFrameLayout @JvmOverloads constructor(
                 if (zoom <= MIN_ZOOM) return false
                 translateX -= distanceX
                 translateY -= distanceY
-                apply()
+                applyTransform()
                 return true
             }
 
@@ -65,6 +69,8 @@ class ZoomableFrameLayout @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        // Dotknięcie przerywa animację przybliżania.
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) animator?.cancel()
         // Gdy zdjęcie jest powiększone, rodzic nie powinien przechwytywać przesuwania.
         if (zoom > MIN_ZOOM || event.pointerCount > 1) {
             parent?.requestDisallowInterceptTouchEvent(true)
@@ -74,12 +80,52 @@ class ZoomableFrameLayout @JvmOverloads constructor(
         return true
     }
 
-    /** Wraca do widoku całego zdjęcia. */
+    private var animator: ValueAnimator? = null
+
+    /**
+     * Płynnie przybliża i przesuwa widok tak, żeby [rect] (we współrzędnych zawartości
+     * przed powiększeniem) znalazł się na środku i zajmował wyraźną część ekranu.
+     */
+    fun zoomToRect(rect: RectF) {
+        if (width == 0 || height == 0 || rect.width() <= 0f || rect.height() <= 0f) return
+        val target = min(width / (rect.width() * FOCUS_MARGIN), height / (rect.height() * FOCUS_MARGIN))
+            .coerceIn(FOCUS_MIN_ZOOM, FOCUS_MAX_ZOOM)
+        animateTo(
+            target,
+            width / 2f - rect.centerX() * target,
+            height / 2f - rect.centerY() * target
+        )
+    }
+
+    /** Płynny powrót do widoku całego zdjęcia. */
+    fun animateReset() = animateTo(MIN_ZOOM, 0f, 0f)
+
+    private fun animateTo(targetZoom: Float, targetX: Float, targetY: Float) {
+        animator?.cancel()
+        val startZoom = zoom
+        val startX = translateX
+        val startY = translateY
+        animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = ANIMATION_MS
+            interpolator = DecelerateInterpolator()
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                zoom = startZoom + (targetZoom - startZoom) * t
+                translateX = startX + (targetX - startX) * t
+                translateY = startY + (targetY - startY) * t
+                applyTransform()
+            }
+            start()
+        }
+    }
+
+        /** Wraca do widoku całego zdjęcia. */
     fun reset() {
+        animator?.cancel()
         zoom = MIN_ZOOM
         translateX = 0f
         translateY = 0f
-        apply()
+        applyTransform()
     }
 
     private fun zoomAround(requested: Float, focusX: Float, focusY: Float) {
@@ -89,10 +135,10 @@ class ZoomableFrameLayout @JvmOverloads constructor(
         translateX = focusX - (focusX - translateX) * ratio
         translateY = focusY - (focusY - translateY) * ratio
         zoom = newZoom
-        apply()
+        applyTransform()
     }
 
-    private fun apply() {
+    private fun applyTransform() {
         // Nie pozwalamy "wyjechać" zdjęciem poza krawędzie kontenera.
         translateX = translateX.coerceIn(width - width * zoom, 0f)
         translateY = translateY.coerceIn(height - height * zoom, 0f)
@@ -117,5 +163,9 @@ class ZoomableFrameLayout @JvmOverloads constructor(
         const val MIN_ZOOM = 1f
         const val MAX_ZOOM = 6f
         const val DOUBLE_TAP_ZOOM = 3f
+        const val FOCUS_MARGIN = 3f      // klocek zajmuje ok. 1/3 szerokości/wysokości
+        const val FOCUS_MIN_ZOOM = 1.5f
+        const val FOCUS_MAX_ZOOM = 4f
+        const val ANIMATION_MS = 300L
     }
 }

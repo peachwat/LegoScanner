@@ -2,11 +2,21 @@ package com.example.legoscanner.ui
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.RectF
+import com.example.legoscanner.data.BoundingBox
+import com.example.legoscanner.util.ColorMatcher
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.legoscanner.data.Detection
 import com.example.legoscanner.data.DetectionFailedException
 import com.example.legoscanner.data.DetectionRepository
+import com.example.legoscanner.data.Detector
+import com.example.legoscanner.data.ModelChoice
+import com.example.legoscanner.data.ModelStore
+import com.example.legoscanner.data.OfflineModelMissingException
+import com.example.legoscanner.data.OfflineModelUnsupportedException
+import com.example.legoscanner.data.OnDeviceDetector
+import com.example.legoscanner.data.RoboflowDetector
 import com.example.legoscanner.data.DetectionStatus
 import com.example.legoscanner.data.NoNetworkException
 import com.example.legoscanner.data.PartRow
@@ -20,10 +30,12 @@ import com.example.legoscanner.data.ScanRecord
 import com.example.legoscanner.data.ScanResult
 import com.example.legoscanner.data.SetStore
 import com.example.legoscanner.util.PreparedImage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface ScanState {
     data object Idle : ScanState
@@ -43,6 +55,8 @@ sealed interface ScanState {
 enum class ScanErrorReason {
     NOT_CONFIGURED,
     NO_NETWORK,
+    MODEL_MISSING,
+    MODEL_UNSUPPORTED,
     SERVER_ERROR,
     IMAGE_READ,
     UNKNOWN
@@ -53,8 +67,29 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     private val progressStore = ProgressStore(application)
     private val setStore = SetStore(application)
     private val historyStore = HistoryStore(application)
+    private val modelStore = ModelStore(application)
     private val detectionRepository = DetectionRepository()
-    private val partsRepository = PartsRepository(progressStore = progressStore)
+    private val roboflowDetector = RoboflowDetector()
+    private val partsRepository = PartsRepository(
+        progressStore = progressStore,
+        cacheDir = java.io.File(application.filesDir, "sets")
+    )
+
+    private val _modelChoice = MutableStateFlow(modelStore.choice)
+    val modelChoice: StateFlow<ModelChoice> = _modelChoice.asStateFlow()
+
+    /** Czy w aplikacji jest plik modelu offline (assets/lego_model.tflite). */
+    val offlineModelAvailable: Boolean = OnDeviceDetector.isAvailable(application)
+
+    fun selectModel(choice: ModelChoice) {
+        modelStore.choice = choice
+        _modelChoice.value = choice
+    }
+
+    private fun currentDetector(): Detector = when (modelStore.choice) {
+        ModelChoice.CLOUD -> roboflowDetector
+        ModelChoice.OFFLINE -> OnDeviceDetector.get(getApplication<Application>())
+    }
 
     private var currentRecordId: Long = 0L
 
@@ -67,7 +102,14 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _scanState.value = try {
                 val setParts = partsRepository.loadSetParts(setStore.setNum)
-                val result = detectionRepository.detect(image.base64, image.bitmap, setParts)
+                // Pierwsze wczytanie modelu offline (~20 MB) – poza wątkiem UI.
+                val detector = withContext(Dispatchers.Default) { currentDetector() }
+                val result = detectionRepository.detect(
+                    detector,
+                    image.base64,
+                    image.bitmap,
+                    setParts
+                )
                 applyAutoAccepted(result)
                 currentRecordId = System.currentTimeMillis()
                 saveToHistory(result)
@@ -76,10 +118,14 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 ScanState.Failed(ScanErrorReason.NOT_CONFIGURED)
             } catch (_: NoNetworkException) {
                 ScanState.Failed(ScanErrorReason.NO_NETWORK)
+            } catch (_: OfflineModelMissingException) {
+                ScanState.Failed(ScanErrorReason.MODEL_MISSING)
+            } catch (e: OfflineModelUnsupportedException) {
+                ScanState.Failed(ScanErrorReason.MODEL_UNSUPPORTED, details = e.message)
             } catch (e: DetectionFailedException) {
                 ScanState.Failed(ScanErrorReason.SERVER_ERROR, e.code, e.serverMessage)
-            } catch (_: Exception) {
-                ScanState.Failed(ScanErrorReason.UNKNOWN)
+            } catch (e: Exception) {
+                ScanState.Failed(ScanErrorReason.UNKNOWN, details = e.message?.take(300))
             }
         }
     }
@@ -96,8 +142,74 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /**
+     * Dodaje klocek, którego model nie zauważył. [box] jest w układzie współrzędnych wyniku
+     * (ScanResult.imageWidth × imageHeight), tak jak ramki z modelu.
+     */
+    fun addManual(box: RectF, part: PartRow) {
+        val current = _scanState.value as? ScanState.Done ?: return
+        val result = current.result
+        val photo = current.photo
+
+        val toBitmapX = photo.width.toFloat() / result.imageWidth
+        val toBitmapY = photo.height.toFloat() / result.imageHeight
+        val sampledColor = ColorMatcher.dominantColor(
+            photo,
+            box.left * toBitmapX,
+            box.top * toBitmapY,
+            box.width() * toBitmapX,
+            box.height() * toBitmapY
+        )
+
+        val detection = Detection(
+            id = (result.detections.maxOfOrNull { it.id } ?: -1) + 1,
+            partNum = part.partNum,
+            className = part.partNum,
+            confidence = 0f,
+            box = BoundingBox(box.centerX(), box.centerY(), box.width(), box.height()),
+            matchedPart = part,
+            sampledColor = sampledColor,
+            colorAmbiguous = false,
+            colorCandidates = 1,
+            status = DetectionStatus.MANUAL
+        )
+
+        increment(part)
+        val newResult = result.copy(detections = result.detections + detection)
+        _scanState.value = current.copy(result = newResult)
+        saveToHistory(newResult)
+    }
+
+    /**
+     * Zmiana klocka, który był już zaliczony (automatycznie, potwierdzony, poprawiony
+     * albo dodany ręcznie) – np. gdy przez pomyłkę wybrano zły element z listy.
+     */
+    fun change(detection: Detection, newPart: PartRow) {
+        val current = currentDetection(detection.id) ?: return
+        if (current.status in COUNTED) decrement(current.matchedPart)
+        increment(newPart)
+        updateStatus(current.id) {
+            it.copy(
+                matchedPart = newPart,
+                // Klocek dodany ręcznie zostaje "ręczny"; pozostałe to korekta wyniku modelu.
+                status = if (it.status == DetectionStatus.MANUAL) DetectionStatus.MANUAL
+                else DetectionStatus.CORRECTED
+            )
+        }
+    }
+
     fun dismiss(detection: Detection) {
-        updateStatus(detection.id) { it.copy(status = DetectionStatus.DISMISSED) }
+        val current = currentDetection(detection.id) ?: return
+        // Jeśli klocek był już wliczony do zestawu, cofamy to.
+        if (current.status in COUNTED) decrement(current.matchedPart)
+        updateStatus(current.id) { it.copy(status = DetectionStatus.DISMISSED) }
+    }
+
+    private fun currentDetection(id: Int): Detection? =
+        (_scanState.value as? ScanState.Done)?.result?.detections?.firstOrNull { it.id == id }
+
+    private fun decrement(part: PartRow) {
+        progressStore.add(setStore.setNum, part.key, delta = -1, limit = part.required)
     }
 
     fun onImageReadFailed() {
@@ -138,7 +250,9 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 },
                 rejectedLowConfidence = result.rejected.count {
                     it.reason == RejectionReason.BELOW_THRESHOLD
-                }
+                },
+                model = result.modelName,
+                inferenceMs = result.inferenceMs
             )
         )
     }
@@ -153,4 +267,14 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         correctedToPartNum = if (status == DetectionStatus.CORRECTED) matchedPart.partNum else null,
         correctedToColorName = if (status == DetectionStatus.CORRECTED) matchedPart.colorName else null
     )
+
+    private companion object {
+        /** Statusy, przy których klocek jest już wliczony do postępu zestawu. */
+        val COUNTED = setOf(
+            DetectionStatus.AUTO_ACCEPTED,
+            DetectionStatus.CONFIRMED,
+            DetectionStatus.CORRECTED,
+            DetectionStatus.MANUAL
+        )
+    }
 }

@@ -8,7 +8,9 @@ import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
 import com.example.legoscanner.Config
+import com.google.android.material.color.MaterialColors
 import com.example.legoscanner.data.Detection
+import com.example.legoscanner.data.DetectionStatus
 import kotlin.math.min
 
 class DetectionOverlayView @JvmOverloads constructor(
@@ -54,7 +56,52 @@ class DetectionOverlayView @JvmOverloads constructor(
         invalidate()
     }
 
-    fun setZoom(value: Float) {
+    /** Ramki klocków dodanych ręcznie mają kolor główny palety aplikacji. */
+    private val manualColor =
+        MaterialColors.getColor(this, com.google.android.material.R.attr.colorPrimary, Color.MAGENTA)
+
+    /** Id klocka wyróżnionego na niebiesko (wybranego na liście), null = brak. */
+    private var highlightedId: Int? = null
+
+    fun setHighlighted(id: Int?) {
+        if (id == highlightedId) return
+        highlightedId = id
+        invalidate()
+    }
+
+    /**
+     * Przelicza prostokąt z układu tego widoku na współrzędne obrazu źródłowego
+     * (tego samego, w którym są ramki z modelu). Null, jeśli prostokąt leży poza zdjęciem.
+     */
+    fun viewToSource(rect: RectF): RectF? {
+        if (sourceWidth == 0 || sourceHeight == 0 || width == 0 || height == 0) return null
+        val scale = min(width.toFloat() / sourceWidth, height.toFloat() / sourceHeight)
+        val offsetX = (width - sourceWidth * scale) / 2f
+        val offsetY = (height - sourceHeight * scale) / 2f
+        val result = RectF(
+            ((rect.left - offsetX) / scale).coerceIn(0f, sourceWidth.toFloat()),
+            ((rect.top - offsetY) / scale).coerceIn(0f, sourceHeight.toFloat()),
+            ((rect.right - offsetX) / scale).coerceIn(0f, sourceWidth.toFloat()),
+            ((rect.bottom - offsetY) / scale).coerceIn(0f, sourceHeight.toFloat())
+        )
+        return result.takeIf { it.width() > 1f && it.height() > 1f }
+    }
+
+    /** Prostokąt ramki [box] (współrzędne obrazu źródłowego) w układzie tego widoku. */
+    fun sourceToView(box: com.example.legoscanner.data.BoundingBox): RectF? {
+        if (sourceWidth == 0 || sourceHeight == 0 || width == 0 || height == 0) return null
+        val scale = min(width.toFloat() / sourceWidth, height.toFloat() / sourceHeight)
+        val offsetX = (width - sourceWidth * scale) / 2f
+        val offsetY = (height - sourceHeight * scale) / 2f
+        return RectF(
+            offsetX + box.left * scale,
+            offsetY + box.top * scale,
+            offsetX + (box.left + box.width) * scale,
+            offsetY + (box.top + box.height) * scale
+        )
+    }
+
+        fun setZoom(value: Float) {
         if (value == zoom) return
         zoom = value
         invalidate()
@@ -79,8 +126,19 @@ class DetectionOverlayView @JvmOverloads constructor(
         labelText.textSize = TEXT_SIZE / z
         val corner = 6f / z
 
-        detections.forEach { detection ->
-            val color = confidenceColor(detection.confidence)
+        // Wyróżniony klocek rysujemy na końcu, żeby był na wierzchu.
+        val ordered = detections.sortedBy { it.id == highlightedId }
+
+        ordered.forEach { detection ->
+            val highlighted = detection.id == highlightedId
+            val manual = detection.status == DetectionStatus.MANUAL
+            val color = when {
+                highlighted -> HIGHLIGHT_COLOR
+                manual -> manualColor
+                else -> confidenceColor(detection.confidence)
+            }
+            boxPaint.strokeWidth = (if (highlighted) BOX_WIDTH * HIGHLIGHT_STROKE else BOX_WIDTH) / z
+            outlinePaint.strokeWidth = (if (highlighted) OUTLINE_WIDTH * HIGHLIGHT_STROKE else OUTLINE_WIDTH) / z
 
             boxRect.set(
                 offsetX + detection.box.left * scale,
@@ -93,7 +151,11 @@ class DetectionOverlayView @JvmOverloads constructor(
             boxPaint.color = color
             canvas.drawRoundRect(boxRect, corner, corner, boxPaint)
 
-            val label = "${detection.partNum}  ${(detection.confidence * 100).toInt()}%"
+            val label = if (manual) {
+                "${detection.partNum}  ✋"
+            } else {
+                "${detection.partNum}  ${(detection.confidence * 100).toInt()}%"
+            }
             val textWidth = labelText.measureText(label)
             val labelHeight = 40f / z
             val padding = 10f / z
@@ -116,6 +178,8 @@ class DetectionOverlayView @JvmOverloads constructor(
         private const val OUTLINE_WIDTH = 9f
         private const val BOX_WIDTH = 5f
         private const val TEXT_SIZE = 30f
+        private const val HIGHLIGHT_STROKE = 1.8f
+        private val HIGHLIGHT_COLOR = Color.parseColor("#2196F3")
 
         fun confidenceColor(confidence: Float): Int = when {
             confidence >= Config.CONFIDENCE_ACCEPT -> Color.parseColor("#2E7D32")

@@ -1,5 +1,6 @@
 package com.example.legoscanner.ui
 
+import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -18,23 +19,41 @@ import com.google.android.material.button.MaterialButton
 
 class DetectionsAdapter(
     private val onConfirm: (Detection) -> Unit,
-    private val onCorrect: (Detection) -> Unit
+    private val onCorrect: (Detection) -> Unit,
+    private val onSelect: (Detection) -> Unit = {},
+    private val onChange: (Detection) -> Unit = {}
 ) : ListAdapter<Detection, DetectionsAdapter.DetectionViewHolder>(DIFF) {
+
+    /** Id klocka wyróżnionego na zdjęciu (null = brak wyróżnienia). */
+    var selectedId: Int? = null
+        set(value) {
+            if (field == value) return
+            val old = field
+            field = value
+            positionOf(old)?.let { notifyItemChanged(it) }
+            positionOf(value)?.let { notifyItemChanged(it) }
+        }
+
+    private fun positionOf(id: Int?): Int? =
+        id?.let { target -> currentList.indexOfFirst { it.id == target }.takeIf { it >= 0 } }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): DetectionViewHolder {
         val view = LayoutInflater.from(parent.context)
             .inflate(R.layout.item_detection, parent, false)
-        return DetectionViewHolder(view, onConfirm, onCorrect)
+        return DetectionViewHolder(view, onConfirm, onCorrect, onSelect, onChange)
     }
 
     override fun onBindViewHolder(holder: DetectionViewHolder, position: Int) {
-        holder.bind(getItem(position))
+        val item = getItem(position)
+        holder.bind(item, selected = item.id == selectedId)
     }
 
     class DetectionViewHolder(
         itemView: View,
         private val onConfirm: (Detection) -> Unit,
-        private val onCorrect: (Detection) -> Unit
+        private val onCorrect: (Detection) -> Unit,
+        private val onSelect: (Detection) -> Unit,
+        private val onChange: (Detection) -> Unit
     ) : RecyclerView.ViewHolder(itemView) {
 
         private val image: ImageView = itemView.findViewById(R.id.detectionImage)
@@ -46,27 +65,44 @@ class DetectionsAdapter(
         private val reviewButtons: LinearLayout = itemView.findViewById(R.id.reviewButtons)
         private val confirmButton: MaterialButton = itemView.findViewById(R.id.btnConfirm)
         private val correctButton: MaterialButton = itemView.findViewById(R.id.btnCorrect)
+        private val changeButton: MaterialButton = itemView.findViewById(R.id.btnChange)
 
-        fun bind(item: Detection) {
+        fun bind(item: Detection, selected: Boolean) {
             val color = DetectionOverlayView.confidenceColor(item.confidence)
             val percent = (item.confidence * 100).toInt()
 
             name.text = item.matchedPart.name
-            meta.text = itemView.context.getString(
-                R.string.detection_full_meta,
-                item.matchedPart.colorName,
-                shapeLabel(item.confidence),
-                statusLabel(item)
-            )
-
-            confidence.text = itemView.context.getString(R.string.percent_format, percent)
-            confidence.setTextColor(color)
-
-            bar.setBackgroundColor(color)
-            bar.layoutParams = bar.layoutParams.apply {
-                width = (itemView.resources.displayMetrics.density * percent).toInt()
+            meta.text = if (item.status == DetectionStatus.MANUAL) {
+                itemView.context.getString(
+                    R.string.pick_meta_format,
+                    item.matchedPart.colorName,
+                    statusLabel(item)
+                )
+            } else {
+                itemView.context.getString(
+                    R.string.detection_full_meta,
+                    item.matchedPart.colorName,
+                    shapeLabel(item.confidence),
+                    statusLabel(item)
+                )
             }
-            bar.requestLayout()
+
+            val manual = item.status == DetectionStatus.MANUAL
+            if (manual) {
+                // Zamiast napisu "ręcznie" – przycisk "Zmień" (poniżej).
+                confidence.visibility = View.GONE
+                bar.visibility = View.GONE
+            } else {
+                confidence.visibility = View.VISIBLE
+                confidence.text = itemView.context.getString(R.string.percent_format, percent)
+                confidence.setTextColor(color)
+                bar.visibility = View.VISIBLE
+                bar.setBackgroundColor(color)
+                bar.layoutParams = bar.layoutParams.apply {
+                    width = (itemView.resources.displayMetrics.density * percent).toInt()
+                }
+                bar.requestLayout()
+            }
 
             sampledColorDot.setBackgroundColor(item.sampledColor)
 
@@ -79,8 +115,17 @@ class DetectionsAdapter(
             reviewButtons.visibility = if (needsReview) View.VISIBLE else View.GONE
             itemView.alpha = if (item.status == DetectionStatus.DISMISSED) 0.4f else 1f
 
-            confirmButton.setOnClickListener { onConfirm(item) }
+            // Klocek już zaliczony można zmienić na inny (np. po pomyłce przy wyborze z listy).
+            val changeable = item.status in CHANGEABLE
+            changeButton.visibility = if (changeable) View.VISIBLE else View.GONE
+            changeButton.setOnClickListener { onChange(item) }
+
+                        confirmButton.setOnClickListener { onConfirm(item) }
             correctButton.setOnClickListener { onCorrect(item) }
+
+            // Kliknięcie w wiersz wyróżnia ramkę tego klocka na zdjęciu.
+            itemView.setBackgroundColor(if (selected) SELECTED_BACKGROUND else Color.TRANSPARENT)
+            itemView.setOnClickListener { onSelect(item) }
         }
 
         private fun shapeLabel(confidence: Float): String = itemView.context.getString(
@@ -102,12 +147,22 @@ class DetectionsAdapter(
                     DetectionStatus.CONFIRMED -> R.string.status_confirmed
                     DetectionStatus.CORRECTED -> R.string.status_corrected
                     DetectionStatus.DISMISSED -> R.string.status_dismissed
+                    DetectionStatus.MANUAL -> R.string.status_manual
                 }
             )
         }
     }
 
     private companion object {
+        val CHANGEABLE = setOf(
+            DetectionStatus.AUTO_ACCEPTED,
+            DetectionStatus.CONFIRMED,
+            DetectionStatus.CORRECTED,
+            DetectionStatus.MANUAL
+        )
+
+        val SELECTED_BACKGROUND = Color.parseColor("#402196F3")
+
         val DIFF = object : DiffUtil.ItemCallback<Detection>() {
             override fun areItemsTheSame(oldItem: Detection, newItem: Detection): Boolean =
                 oldItem.id == newItem.id

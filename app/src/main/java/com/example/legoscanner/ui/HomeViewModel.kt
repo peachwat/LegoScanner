@@ -35,7 +35,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val progressStore = ProgressStore(application)
     private val setStore = SetStore(application)
-    private val repository = PartsRepository(progressStore = progressStore)
+    private val repository = PartsRepository(
+        progressStore = progressStore,
+        cacheDir = java.io.File(application.filesDir, "sets")
+    )
 
     private val _uiState = MutableStateFlow<HomeUiState>(HomeUiState.Loading(setStore.setNum))
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()

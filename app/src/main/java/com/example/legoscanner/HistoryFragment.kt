@@ -5,7 +5,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -92,7 +92,7 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
         runCatching { CsvExporter.export(requireContext(), records) }
             .onSuccess { uri -> shareFile(uri) }
             .onFailure {
-                AlertDialog.Builder(requireContext())
+                MaterialAlertDialogBuilder(requireContext())
                     .setMessage(R.string.history_export_failed)
                     .setPositiveButton(android.R.string.ok, null)
                     .show()
@@ -110,7 +110,7 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
     }
 
     private fun confirmClear() {
-        AlertDialog.Builder(requireContext())
+        MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.history_clear_title)
             .setMessage(R.string.history_clear_message)
             .setPositiveButton(android.R.string.ok) { _, _ -> viewModel.clear() }
@@ -128,7 +128,7 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
         val formatted = SimpleDateFormat(DETAIL_PATTERN, Locale.getDefault())
             .format(Date(record.timestamp))
 
-        AlertDialog.Builder(requireContext())
+        MaterialAlertDialogBuilder(requireContext())
             .setTitle(getString(R.string.history_details_title, formatted))
             .setMessage(lines)
             .setPositiveButton(android.R.string.ok, null)
