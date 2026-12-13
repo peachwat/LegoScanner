@@ -37,6 +37,7 @@ import com.example.legoscanner.ui.DetectionOverlayView
 import com.example.legoscanner.ui.ZoomableFrameLayout
 import com.example.legoscanner.ui.DetectionsAdapter
 import com.example.legoscanner.ui.PartPickerSheet
+import com.example.legoscanner.ui.RejectedAdapter
 import com.example.legoscanner.ui.ManualBoxView
 import com.example.legoscanner.ui.ScanErrorReason
 import com.example.legoscanner.ui.ScanState
@@ -60,12 +61,25 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
     /** Klocek wybrany na liście – jego ramka jest niebieska. */
     private var selectedDetectionId: Int? = null
 
+    private val rejectedAdapter = RejectedAdapter(
+        onCorrect = { viewModel.markRejectionCorrect(it.id) },
+        onWrong = { showRestorePicker(it) },
+        onSelect = { toggleRejectedHighlight(it) }
+    )
+
+    /** true = na liście i zdjęciu widać wykrycia odrzucone automatycznie. */
+    private var showingRejected = false
+    private var selectedRejectedId: Int? = null
+    private var lastResult: ScanResult? = null
+
     private lateinit var previewView: PreviewView
     private lateinit var permissionPanel: LinearLayout
     private lateinit var grantPermissionButton: MaterialButton
     private lateinit var captureButton: MaterialButton
     private lateinit var pickButton: MaterialButton
     private lateinit var scanAgainButton: MaterialButton
+    private lateinit var rejectedButton: MaterialButton
+    private lateinit var verifyButton: MaterialButton
     private lateinit var modelToggle: MaterialButtonToggleGroup
     private lateinit var scanStatus: TextView
     private lateinit var scanProgress: ProgressBar
@@ -117,6 +131,8 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
         captureButton = view.findViewById(R.id.btn_capture)
         pickButton = view.findViewById(R.id.btn_pick)
         scanAgainButton = view.findViewById(R.id.btn_scan_again)
+        rejectedButton = view.findViewById(R.id.btn_rejected)
+        verifyButton = view.findViewById(R.id.btn_verify)
         modelToggle = view.findViewById(R.id.modelToggle)
         scanStatus = view.findViewById(R.id.scanStatus)
         scanProgress = view.findViewById(R.id.scanProgress)
@@ -147,6 +163,8 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
         grantPermissionButton.setOnClickListener { requestCameraPermission() }
         captureButton.setOnClickListener { capture() }
         scanAgainButton.setOnClickListener { viewModel.reset() }
+        rejectedButton.setOnClickListener { setRejectedMode(!showingRejected) }
+        verifyButton.setOnClickListener { showVerifyDialog() }
         pickButton.setOnClickListener {
             imagePickerLauncher.launch(
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -274,9 +292,12 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
         pickButton.isEnabled = true
         detectionOverlay.clear()
         shownPhoto = null
+        lastResult = null
         resultZoom.reset()
         setHighlight(null)
         setManualMode(false)
+        showingRejected = false
+        selectedRejectedId = null
     }
 
     private fun renderAnalyzing() {
@@ -303,13 +324,18 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
             resultZoom.reset()
             setHighlight(null)
             setManualMode(false)
+            showingRejected = false
+            selectedRejectedId = null
         }
+        lastResult = state.result
         detectionOverlay.setDetections(
             state.result.accepted,
             state.result.imageWidth,
             state.result.imageHeight
         )
         detectionsAdapter.submitList(state.result.detections)
+        rejectedAdapter.setParts = state.setParts
+        rejectedAdapter.submitList(state.result.rejected)
         resultHeader.text = buildString {
             append(headerText(state.result))
             if (state.result.modelName.isNotEmpty()) {
@@ -322,8 +348,97 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
                     )
                 )
             }
+            if (state.result.setFromCache) {
+                append('\n')
+                append(getString(R.string.set_from_cache_notice))
+            }
         }
+        verifyButton.text = if (state.result.verified) {
+            state.result.bricksOnPhoto?.let { getString(R.string.verify_done_count_format, it) }
+                ?: getString(R.string.verify_done)
+        } else {
+            getString(R.string.verify_button)
+        }
+        applyListMode(state.result)
         resultPanel.visibility = View.VISIBLE
+    }
+
+    /** Przełącza listę i zdjęcie między wykryciami a odrzuconymi automatycznie. */
+    private fun setRejectedMode(enabled: Boolean) {
+        showingRejected = enabled
+        selectedRejectedId = null
+        setHighlight(null)
+        setManualMode(false)
+        resultZoom.animateReset()
+        lastResult?.let { applyListMode(it) }
+    }
+
+    private fun applyListMode(result: ScanResult) {
+        detectionOverlay.setRejected(result.rejected, showingRejected)
+        detectionOverlay.setHighlightedRejected(selectedRejectedId)
+        rejectedAdapter.selectedId = selectedRejectedId
+        val wantedAdapter = if (showingRejected) rejectedAdapter else detectionsAdapter
+        if (detectionsList.adapter !== wantedAdapter) detectionsList.adapter = wantedAdapter
+        manualButton.visibility = if (showingRejected) View.GONE else View.VISIBLE
+        rejectedButton.text = if (showingRejected) {
+            getString(R.string.rejected_hide)
+        } else {
+            getString(R.string.rejected_show_format, result.rejected.size)
+        }
+        rejectedButton.isEnabled = showingRejected || result.rejected.isNotEmpty()
+    }
+
+    private fun toggleRejectedHighlight(item: com.example.legoscanner.data.RejectedDetection) {
+        if (selectedRejectedId == item.id) {
+            selectedRejectedId = null
+            resultZoom.animateReset()
+        } else {
+            selectedRejectedId = item.id
+            detectionOverlay.sourceToView(item.box)?.let { resultZoom.zoomToRect(it) }
+        }
+        detectionOverlay.setHighlightedRejected(selectedRejectedId)
+        rejectedAdapter.selectedId = selectedRejectedId
+    }
+
+    /** Błędne odrzucenie: użytkownik wskazuje, jaki klocek leży w tym miejscu. */
+    private fun showRestorePicker(item: com.example.legoscanner.data.RejectedDetection) {
+        val parts = currentSetParts
+        if (parts.isEmpty()) return
+        PartPickerSheet(
+            context = requireContext(),
+            subtitle = getString(
+                R.string.restore_pick_subtitle_format,
+                item.partNum,
+                (item.confidence * 100).toInt()
+            ),
+            suggestedPartNum = item.partNum,
+            parts = parts,
+            onPicked = { part -> viewModel.restoreRejected(item.id, part) }
+        ).show()
+    }
+
+    /** Zakończenie sprawdzania zdjęcia, z liczbą klocków faktycznie na nim leżących. */
+    private fun showVerifyDialog() {
+        val result = lastResult ?: return
+        val input = android.widget.EditText(requireContext()).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            hint = getString(R.string.verify_count_hint)
+            result.bricksOnPhoto?.let { setText(it.toString()) }
+        }
+        val container = android.widget.FrameLayout(requireContext()).apply {
+            val padding = (20 * resources.displayMetrics.density).toInt()
+            setPadding(padding, 0, padding, 0)
+            addView(input)
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.verify_title)
+            .setMessage(R.string.verify_message)
+            .setView(container)
+            .setPositiveButton(R.string.verify_confirm) { _, _ ->
+                viewModel.markVerified(input.text.toString().trim().toIntOrNull())
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     /** Tryb ręcznego zaznaczania klocka pominiętego przez model. */
@@ -374,7 +489,8 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
             it.status == DetectionStatus.AUTO_ACCEPTED ||
                 it.status == DetectionStatus.CONFIRMED ||
                 it.status == DetectionStatus.CORRECTED ||
-                it.status == DetectionStatus.MANUAL
+                it.status == DetectionStatus.MANUAL ||
+                it.status == DetectionStatus.RESTORED
         }
         return getString(
             R.string.result_summary_format,

@@ -72,7 +72,9 @@ class DetectionsAdapter(
             val percent = (item.confidence * 100).toInt()
 
             name.text = item.matchedPart.name
-            meta.text = if (item.status == DetectionStatus.MANUAL) {
+            val userAdded = item.status == DetectionStatus.MANUAL ||
+                item.status == DetectionStatus.RESTORED
+            meta.text = if (userAdded) {
                 itemView.context.getString(
                     R.string.pick_meta_format,
                     item.matchedPart.colorName,
@@ -87,8 +89,7 @@ class DetectionsAdapter(
                 )
             }
 
-            val manual = item.status == DetectionStatus.MANUAL
-            if (manual) {
+            if (userAdded) {
                 // Zamiast napisu "ręcznie" – przycisk "Zmień" (poniżej).
                 confidence.visibility = View.GONE
                 bar.visibility = View.GONE
@@ -148,8 +149,19 @@ class DetectionsAdapter(
                     DetectionStatus.CORRECTED -> R.string.status_corrected
                     DetectionStatus.DISMISSED -> R.string.status_dismissed
                     DetectionStatus.MANUAL -> R.string.status_manual
+                    DetectionStatus.RESTORED -> R.string.status_restored
                 }
-            )
+            ).let { label ->
+                // Przy korekcie pokazujemy, co pierwotnie rozpoznał system.
+                val original = item.originalPart
+                if (item.status == DetectionStatus.CORRECTED && original != null &&
+                    (original.partNum != item.matchedPart.partNum || original.colorName != item.matchedPart.colorName)
+                ) {
+                    itemView.context.getString(
+                        R.string.status_corrected_from_format, label, original.partNum, original.colorName
+                    )
+                } else label
+            }
         }
     }
 
@@ -158,7 +170,8 @@ class DetectionsAdapter(
             DetectionStatus.AUTO_ACCEPTED,
             DetectionStatus.CONFIRMED,
             DetectionStatus.CORRECTED,
-            DetectionStatus.MANUAL
+            DetectionStatus.MANUAL,
+            DetectionStatus.RESTORED
         )
 
         val SELECTED_BACKGROUND = Color.parseColor("#402196F3")

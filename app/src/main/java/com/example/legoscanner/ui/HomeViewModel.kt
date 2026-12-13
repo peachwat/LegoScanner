@@ -18,7 +18,12 @@ import kotlinx.coroutines.launch
 
 sealed interface HomeUiState {
     data class Loading(val setNum: String) : HomeUiState
-    data class Success(val setNum: String, val parts: List<PartRow>) : HomeUiState
+    data class Success(
+        val setNum: String,
+        val parts: List<PartRow>,
+        /** Lista pochodzi z pamięci telefonu, bo nie udało się połączyć z Rebrickable. */
+        val fromCache: Boolean = false
+    ) : HomeUiState
     data class Error(val setNum: String, val reason: ErrorReason) : HomeUiState
 }
 
@@ -84,7 +89,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 if (parts.isEmpty()) {
                     HomeUiState.Error(setNum, ErrorReason.EMPTY_INVENTORY)
                 } else {
-                    HomeUiState.Success(setNum, parts)
+                    HomeUiState.Success(setNum, parts, repository.lastLoadedFromCache)
                 }
             } catch (_: InvalidApiKeyException) {
                 HomeUiState.Error(setNum, ErrorReason.INVALID_KEY)

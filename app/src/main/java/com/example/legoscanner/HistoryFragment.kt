@@ -119,11 +119,31 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
     }
 
     private fun showDetails(record: ScanRecord) {
-        val lines = record.entries.joinToString("\n") { entry ->
+        val detections = record.entries.orEmpty().joinToString("\n") { entry ->
             val percent = (entry.confidence * 100).toInt()
-            "${entry.partNum}  ${entry.partName}\n" +
-                "   ${entry.colorName} · $percent% · ${entry.status}"
-        }.ifBlank { getString(R.string.result_nothing) }
+            val finalText = "${entry.finalPartNum ?: entry.partNum}  ${entry.finalPartName ?: entry.partName}"
+            val original = if (entry.isChanged()) {
+                "\n   " + getString(
+                    R.string.history_detail_original_format,
+                    entry.originalPartNum.orEmpty(),
+                    entry.originalColorName.orEmpty()
+                )
+            } else ""
+            "$finalText\n   ${entry.finalColorName ?: entry.colorName} · $percent% · ${entry.status}$original"
+        }
+        val rejected = record.rejected.orEmpty().joinToString("\n") { r ->
+            "${r.partNum} · ${(r.confidence * 100).toInt()}% · ${r.reason} · ${r.verdict ?: "–"}"
+        }
+        val lines = buildString {
+            if (!record.photoName.isNullOrBlank()) appendLine(record.photoName)
+            append(detections.ifBlank { getString(R.string.result_nothing) })
+            if (rejected.isNotBlank()) {
+                append("\n\n")
+                append(getString(R.string.history_detail_rejected_header))
+                append('\n')
+                append(rejected)
+            }
+        }
 
         val formatted = SimpleDateFormat(DETAIL_PATTERN, Locale.getDefault())
             .format(Date(record.timestamp))

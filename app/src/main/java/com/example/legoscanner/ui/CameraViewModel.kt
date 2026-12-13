@@ -24,6 +24,9 @@ import com.example.legoscanner.data.PartsRepository
 import com.example.legoscanner.data.ProgressStore
 import com.example.legoscanner.data.HistoryStore
 import com.example.legoscanner.data.RejectionReason
+import com.example.legoscanner.data.RejectionVerdict
+import com.example.legoscanner.data.RejectedDetection
+import com.example.legoscanner.data.RejectedEntry
 import com.example.legoscanner.data.RoboflowNotConfiguredException
 import com.example.legoscanner.data.ScanEntry
 import com.example.legoscanner.data.ScanRecord
@@ -92,6 +95,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private var currentRecordId: Long = 0L
+    private var currentAnalysisNo: Int = 0
 
     private val _scanState = MutableStateFlow<ScanState>(ScanState.Idle)
     val scanState: StateFlow<ScanState> = _scanState.asStateFlow()
@@ -109,9 +113,13 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                     image.base64,
                     image.bitmap,
                     setParts
+                ).copy(
+                    photoName = image.name,
+                    setFromCache = partsRepository.lastLoadedFromCache
                 )
                 applyAutoAccepted(result)
                 currentRecordId = System.currentTimeMillis()
+                currentAnalysisNo = historyStore.nextAnalysisNumber()
                 saveToHistory(result)
                 ScanState.Done(result, image.bitmap, setParts)
             } catch (_: RoboflowNotConfiguredException) {
@@ -191,11 +199,92 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         updateStatus(current.id) {
             it.copy(
                 matchedPart = newPart,
-                // Klocek dodany ręcznie zostaje "ręczny"; pozostałe to korekta wyniku modelu.
-                status = if (it.status == DetectionStatus.MANUAL) DetectionStatus.MANUAL
-                else DetectionStatus.CORRECTED
+                // Klocek dodany ręcznie lub przywrócony zachowuje swój status;
+                // pozostałe to korekta wyniku modelu (pierwotny wynik zostaje w originalPart).
+                status = when (it.status) {
+                    DetectionStatus.MANUAL, DetectionStatus.RESTORED -> it.status
+                    else -> DetectionStatus.CORRECTED
+                }
             )
         }
+    }
+
+    /** Odrzucenie automatyczne było słuszne. Cofa ewentualne wcześniejsze przywrócenie. */
+    fun markRejectionCorrect(rejectedId: Int) {
+        val current = _scanState.value as? ScanState.Done ?: return
+        val restored = current.result.detections.firstOrNull {
+            it.restoredFromRejectedId == rejectedId && it.status == DetectionStatus.RESTORED
+        }
+        if (restored != null) decrement(restored.matchedPart)
+        val newResult = current.result.copy(
+            detections = current.result.detections.filterNot { it.restoredFromRejectedId == rejectedId },
+            rejected = current.result.rejected.map {
+                if (it.id == rejectedId) it.copy(verdict = RejectionVerdict.CORRECT) else it
+            }
+        )
+        _scanState.value = current.copy(result = newResult)
+        saveToHistory(newResult)
+    }
+
+    /**
+     * Odrzucenie automatyczne było błędne: w tym miejscu leży klocek [part] z zestawu.
+     * Klocek trafia do listy ze statusem RESTORED i jest wliczany do zestawu.
+     */
+    fun restoreRejected(rejectedId: Int, part: PartRow) {
+        val current = _scanState.value as? ScanState.Done ?: return
+        val result = current.result
+        val rejected = result.rejected.firstOrNull { it.id == rejectedId } ?: return
+
+        // Przy ponownym wyborze zastępujemy wcześniej przywrócony klocek.
+        val previous = result.detections.firstOrNull { it.restoredFromRejectedId == rejectedId }
+        if (previous != null && previous.status in COUNTED) decrement(previous.matchedPart)
+
+        val photo = current.photo
+        val toBitmapX = photo.width.toFloat() / result.imageWidth
+        val toBitmapY = photo.height.toFloat() / result.imageHeight
+        val sampledColor = ColorMatcher.dominantColor(
+            photo,
+            rejected.box.left * toBitmapX,
+            rejected.box.top * toBitmapY,
+            rejected.box.width * toBitmapX,
+            rejected.box.height * toBitmapY
+        )
+
+        val others = result.detections.filterNot { it.restoredFromRejectedId == rejectedId }
+        val detection = Detection(
+            id = previous?.id ?: ((result.detections.maxOfOrNull { it.id } ?: -1) + 1),
+            partNum = rejected.partNum,
+            className = rejected.className,
+            confidence = rejected.confidence,
+            box = rejected.box,
+            matchedPart = part,
+            sampledColor = sampledColor,
+            colorAmbiguous = false,
+            colorCandidates = 1,
+            status = DetectionStatus.RESTORED,
+            restoredFromRejectedId = rejectedId
+        )
+
+        increment(part)
+        val newResult = result.copy(
+            detections = others + detection,
+            rejected = result.rejected.map {
+                if (it.id == rejectedId) it.copy(verdict = RejectionVerdict.WRONG) else it
+            }
+        )
+        _scanState.value = current.copy(result = newResult)
+        saveToHistory(newResult)
+    }
+
+    /**
+     * Użytkownik sprawdził całe zdjęcie: wszystkie wykrycia (także zaliczone automatycznie)
+     * i odrzucenia. [bricksOnPhoto] to liczba klocków faktycznie leżących na zdjęciu.
+     */
+    fun markVerified(bricksOnPhoto: Int?) {
+        val current = _scanState.value as? ScanState.Done ?: return
+        val newResult = current.result.copy(verified = true, bricksOnPhoto = bricksOnPhoto)
+        _scanState.value = current.copy(result = newResult)
+        saveToHistory(newResult)
     }
 
     fun dismiss(detection: Detection) {
@@ -252,7 +341,15 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                     it.reason == RejectionReason.BELOW_THRESHOLD
                 },
                 model = result.modelName,
-                inferenceMs = result.inferenceMs
+                inferenceMs = result.inferenceMs,
+                analysisNo = currentAnalysisNo,
+                photoName = result.photoName,
+                imageWidth = result.imageWidth,
+                imageHeight = result.imageHeight,
+                setFromCache = result.setFromCache,
+                verified = result.verified,
+                bricksOnPhoto = result.bricksOnPhoto,
+                rejected = result.rejected.map { it.toEntry() }
             )
         )
     }
@@ -265,7 +362,33 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         colorAmbiguous = colorAmbiguous,
         status = status.name,
         correctedToPartNum = if (status == DetectionStatus.CORRECTED) matchedPart.partNum else null,
-        correctedToColorName = if (status == DetectionStatus.CORRECTED) matchedPart.colorName else null
+        correctedToColorName = if (status == DetectionStatus.CORRECTED) matchedPart.colorName else null,
+        detectionId = id,
+        modelClass = className.takeIf { status != DetectionStatus.MANUAL },
+        originalPartNum = originalPart?.partNum ?: partNum.takeIf { status == DetectionStatus.RESTORED },
+        originalColorName = originalPart?.colorName,
+        finalPartNum = matchedPart.partNum,
+        finalPartName = matchedPart.name,
+        finalColorName = matchedPart.colorName,
+        boxX = box.centerX,
+        boxY = box.centerY,
+        boxWidth = box.width,
+        boxHeight = box.height,
+        restoredFromRejectedId = restoredFromRejectedId
+    )
+
+    private fun RejectedDetection.toEntry() = RejectedEntry(
+        rejectedId = id,
+        modelClass = className,
+        partNum = partNum,
+        confidence = confidence,
+        reason = reason.name,
+        duplicateOfClass = duplicateOfClass,
+        verdict = verdict?.name,
+        boxX = box.centerX,
+        boxY = box.centerY,
+        boxWidth = box.width,
+        boxHeight = box.height
     )
 
     private companion object {
@@ -274,7 +397,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             DetectionStatus.AUTO_ACCEPTED,
             DetectionStatus.CONFIRMED,
             DetectionStatus.CORRECTED,
-            DetectionStatus.MANUAL
+            DetectionStatus.MANUAL,
+            DetectionStatus.RESTORED
         )
     }
 }

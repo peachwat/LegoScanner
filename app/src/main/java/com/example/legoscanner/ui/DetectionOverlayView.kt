@@ -3,6 +3,7 @@ package com.example.legoscanner.ui
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.RectF
 import android.util.AttributeSet
@@ -11,6 +12,8 @@ import com.example.legoscanner.Config
 import com.google.android.material.color.MaterialColors
 import com.example.legoscanner.data.Detection
 import com.example.legoscanner.data.DetectionStatus
+import com.example.legoscanner.data.RejectedDetection
+import com.example.legoscanner.data.RejectionVerdict
 import kotlin.math.min
 
 class DetectionOverlayView @JvmOverloads constructor(
@@ -47,6 +50,28 @@ class DetectionOverlayView @JvmOverloads constructor(
         color = Color.WHITE
         textSize = 30f
         isFakeBoldText = true
+    }
+
+    /** Wykrycia odrzucone automatycznie – rysowane zamiast zwykłych w trybie przeglądu odrzuconych. */
+    private var rejectedItems: List<RejectedDetection> = emptyList()
+    private var rejectedMode = false
+    private var highlightedRejectedId: Int? = null
+
+    private val dashedBoxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 5f
+    }
+
+    fun setRejected(items: List<RejectedDetection>, enabled: Boolean) {
+        rejectedItems = items
+        rejectedMode = enabled
+        invalidate()
+    }
+
+    fun setHighlightedRejected(id: Int?) {
+        if (id == highlightedRejectedId) return
+        highlightedRejectedId = id
+        invalidate()
     }
 
     fun setDetections(items: List<Detection>, imageWidth: Int, imageHeight: Int) {
@@ -114,7 +139,12 @@ class DetectionOverlayView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (detections.isEmpty() || sourceWidth == 0 || sourceHeight == 0) return
+        if (sourceWidth == 0 || sourceHeight == 0) return
+        if (rejectedMode) {
+            drawRejected(canvas)
+            return
+        }
+        if (detections.isEmpty()) return
 
         val scale = min(width.toFloat() / sourceWidth, height.toFloat() / sourceHeight)
         val offsetX = (width - sourceWidth * scale) / 2f
@@ -131,7 +161,8 @@ class DetectionOverlayView @JvmOverloads constructor(
 
         ordered.forEach { detection ->
             val highlighted = detection.id == highlightedId
-            val manual = detection.status == DetectionStatus.MANUAL
+            val manual = detection.status == DetectionStatus.MANUAL ||
+                detection.status == DetectionStatus.RESTORED
             val color = when {
                 highlighted -> HIGHLIGHT_COLOR
                 manual -> manualColor
@@ -152,7 +183,7 @@ class DetectionOverlayView @JvmOverloads constructor(
             canvas.drawRoundRect(boxRect, corner, corner, boxPaint)
 
             val label = if (manual) {
-                "${detection.partNum}  ✋"
+                "${detection.matchedPart.partNum}  ✋"
             } else {
                 "${detection.partNum}  ${(detection.confidence * 100).toInt()}%"
             }
@@ -174,7 +205,53 @@ class DetectionOverlayView @JvmOverloads constructor(
         }
     }
 
+    private fun drawRejected(canvas: Canvas) {
+        if (rejectedItems.isEmpty()) return
+        val scale = min(width.toFloat() / sourceWidth, height.toFloat() / sourceHeight)
+        val offsetX = (width - sourceWidth * scale) / 2f
+        val offsetY = (height - sourceHeight * scale) / 2f
+        val z = zoom.coerceAtLeast(1f)
+        labelText.textSize = TEXT_SIZE / z
+        val corner = 6f / z
+        dashedBoxPaint.pathEffect = DashPathEffect(floatArrayOf(18f / z, 10f / z), 0f)
+
+        rejectedItems.sortedBy { it.id == highlightedRejectedId }.forEach { item ->
+            val highlighted = item.id == highlightedRejectedId
+            val color = if (highlighted) HIGHLIGHT_COLOR else rejectedColor(item)
+            boxRect.set(
+                offsetX + item.box.left * scale,
+                offsetY + item.box.top * scale,
+                offsetX + (item.box.left + item.box.width) * scale,
+                offsetY + (item.box.top + item.box.height) * scale
+            )
+            val factor = if (highlighted) HIGHLIGHT_STROKE else 1f
+            outlinePaint.strokeWidth = OUTLINE_WIDTH * factor / z
+            dashedBoxPaint.strokeWidth = BOX_WIDTH * factor / z
+            dashedBoxPaint.color = color
+            canvas.drawRoundRect(boxRect, corner, corner, outlinePaint)
+            canvas.drawRoundRect(boxRect, corner, corner, dashedBoxPaint)
+
+            val label = "${item.partNum}  ${(item.confidence * 100).toInt()}%"
+            val textWidth = labelText.measureText(label)
+            val labelHeight = 40f / z
+            val padding = 10f / z
+            val labelTop = if (boxRect.top - labelHeight >= 0f) boxRect.top - labelHeight else boxRect.bottom
+            val labelLeft = boxRect.left.coerceAtMost(width - textWidth - 2.4f * padding).coerceAtLeast(0f)
+            labelRect.set(labelLeft, labelTop, labelLeft + textWidth + 2 * padding, labelTop + labelHeight)
+            labelBackground.color = color
+            canvas.drawRoundRect(labelRect, corner * 0.66f, corner * 0.66f, labelBackground)
+            canvas.drawText(label, labelLeft + padding, labelTop + 29f / z, labelText)
+        }
+    }
+
     companion object {
+        /** Kolor ramki odrzuconego wykrycia: szary = nie sprawdzone, zielony = słusznie, czerwony = błędnie. */
+        fun rejectedColor(item: RejectedDetection): Int = when (item.verdict) {
+            RejectionVerdict.CORRECT -> Color.parseColor("#2E7D32")
+            RejectionVerdict.WRONG -> Color.parseColor("#C62828")
+            null -> Color.parseColor("#616161")
+        }
+
         private const val OUTLINE_WIDTH = 9f
         private const val BOX_WIDTH = 5f
         private const val TEXT_SIZE = 30f

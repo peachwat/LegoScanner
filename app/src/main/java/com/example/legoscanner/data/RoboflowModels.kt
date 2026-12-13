@@ -41,7 +41,14 @@ data class Detection(
     val sampledColor: Int,
     val colorAmbiguous: Boolean,
     val colorCandidates: Int,
-    val status: DetectionStatus
+    val status: DetectionStatus,
+    /**
+     * Pierwotny wynik systemu (część i kolor) zapamiętany przed jakąkolwiek zmianą
+     * użytkownika. Null dla klocków dodanych ręcznie i przywróconych z odrzuconych.
+     */
+    val originalPart: PartRow? = null,
+    /** Id odrzuconego wykrycia, z którego przywrócono ten klocek (status RESTORED). */
+    val restoredFromRejectedId: Int? = null
 )
 
 enum class DetectionStatus {
@@ -51,18 +58,36 @@ enum class DetectionStatus {
     CORRECTED,
     DISMISSED,
     /** Klocek pominięty przez model i zaznaczony ręcznie przez użytkownika. */
-    MANUAL
+    MANUAL,
+    /** Klocek odrzucony automatycznie, który użytkownik uznał za błędnie odrzucony i przywrócił. */
+    RESTORED
 }
 
+/** Wykrycie odrzucone automatycznie – zapamiętane razem z ramką, żeby dało się sprawdzić decyzję. */
 data class RejectedDetection(
+    val id: Int,
     val className: String,
+    val partNum: String,
     val confidence: Float,
-    val reason: RejectionReason
+    val box: BoundingBox,
+    val reason: RejectionReason,
+    /** Dla duplikatu: klasa ramki, która została zachowana. */
+    val duplicateOfClass: String? = null,
+    /** Ocena użytkownika: null = nie sprawdzono. */
+    val verdict: RejectionVerdict? = null
 )
 
 enum class RejectionReason {
     BELOW_THRESHOLD,
-    NOT_IN_SET
+    NOT_IN_SET,
+    DUPLICATE
+}
+
+enum class RejectionVerdict {
+    /** Odrzucenie słuszne. */
+    CORRECT,
+    /** Odrzucenie błędne – na zdjęciu był klocek z zestawu. */
+    WRONG
 }
 
 data class ScanResult(
@@ -73,7 +98,15 @@ data class ScanResult(
     /** Nazwa modelu, który wykonał rozpoznanie. */
     val modelName: String = "",
     /** Czas rozpoznania w ms (dla chmury razem z wysłaniem zdjęcia). */
-    val inferenceMs: Long = 0
+    val inferenceMs: Long = 0,
+    /** Nazwa pliku zdjęcia (z galerii) albo nazwa nadana zdjęciu z aparatu. */
+    val photoName: String = "",
+    /** true, jeśli lista elementów zestawu pochodziła z pamięci telefonu. */
+    val setFromCache: Boolean = false,
+    /** Użytkownik potwierdził, że sprawdził wszystkie wykrycia i odrzucenia na tym zdjęciu. */
+    val verified: Boolean = false,
+    /** Liczba klocków faktycznie leżących na zdjęciu, podana przez użytkownika. */
+    val bricksOnPhoto: Int? = null
 ) {
     val accepted: List<Detection>
         get() = detections.filter { it.status != DetectionStatus.DISMISSED }

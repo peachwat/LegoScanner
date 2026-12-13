@@ -57,9 +57,13 @@ object ColorMatcher {
         return Color.rgb(median(reds), median(greens), median(blues))
     }
 
+    /**
+     * Dopasowuje zmierzoną barwę do kolorów elementu z inwentarza. Barwa jest sprawdzana także
+     * wtedy, gdy element występuje w zestawie tylko w jednym kolorze: nie ma wtedy drugiej barwy
+     * do porównania, więc o niepewności decyduje wyłącznie odległość od barwy wzorcowej.
+     */
     fun <T> nearest(candidates: List<T>, sampled: Int, rgbOf: (T) -> String?): ColorMatch<T>? {
         if (candidates.isEmpty()) return null
-        if (candidates.size == 1) return ColorMatch(candidates.first(), 0.0, false)
 
         val scored = candidates
             .mapNotNull { candidate ->

@@ -32,7 +32,23 @@ class DetectionRepository {
         val rejected = mutableListOf<RejectedDetection>()
 
         // Jedna ramka na klocek – usuwamy duplikaty niezależnie od modelu i klasy.
-        val predictions = DuplicateFilter.apply(raw.predictions)
+        // Usunięte ramki zapisujemy jako odrzucone (powód: duplikat), żeby dało się je sprawdzić.
+        val split = DuplicateFilter.split(raw.predictions)
+        val predictions = split.kept
+
+        fun Prediction.toBox() = BoundingBox(x, y, width, height)
+
+        split.removed.forEach { (duplicate, keeper) ->
+            rejected += RejectedDetection(
+                id = rejected.size,
+                className = duplicate.className,
+                partNum = ClassMapping.toPartNum(duplicate.className),
+                confidence = duplicate.confidence,
+                box = duplicate.toBox(),
+                reason = RejectionReason.DUPLICATE,
+                duplicateOfClass = keeper.className
+            )
+        }
 
         predictions.forEachIndexed { index, prediction ->
             val partNum = ClassMapping.toPartNum(prediction.className)
@@ -40,28 +56,29 @@ class DetectionRepository {
 
             if (prediction.confidence < MIN_CONFIDENCE) {
                 rejected += RejectedDetection(
-                    prediction.className,
-                    prediction.confidence,
-                    RejectionReason.BELOW_THRESHOLD
+                    id = rejected.size,
+                    className = prediction.className,
+                    partNum = partNum,
+                    confidence = prediction.confidence,
+                    box = prediction.toBox(),
+                    reason = RejectionReason.BELOW_THRESHOLD
                 )
                 return@forEachIndexed
             }
 
             if (candidates.isEmpty()) {
                 rejected += RejectedDetection(
-                    prediction.className,
-                    prediction.confidence,
-                    RejectionReason.NOT_IN_SET
+                    id = rejected.size,
+                    className = prediction.className,
+                    partNum = partNum,
+                    confidence = prediction.confidence,
+                    box = prediction.toBox(),
+                    reason = RejectionReason.NOT_IN_SET
                 )
                 return@forEachIndexed
             }
 
-            val box = BoundingBox(
-                prediction.x,
-                prediction.y,
-                prediction.width,
-                prediction.height
-            )
+            val box = prediction.toBox()
 
             val sampledColor = ColorMatcher.dominantColor(
                 photo,
@@ -87,6 +104,7 @@ class DetectionRepository {
                 sampledColor = sampledColor,
                 colorAmbiguous = match.ambiguous,
                 colorCandidates = candidates.size,
+                originalPart = match.value,
                 status = if (certainShape && certainColor) {
                     DetectionStatus.AUTO_ACCEPTED
                 } else {

@@ -18,12 +18,23 @@ object DuplicateFilter {
     const val IOU_THRESHOLD = 0.5f
     const val CONTAINMENT_THRESHOLD = 0.8f
 
-    fun apply(predictions: List<Prediction>): List<Prediction> {
+    /** Wynik filtrowania: zachowane ramki oraz usunięte duplikaty (para: duplikat, ramka zachowana). */
+    data class Split(
+        val kept: List<Prediction>,
+        val removed: List<Pair<Prediction, Prediction>>
+    )
+
+    fun apply(predictions: List<Prediction>): List<Prediction> = split(predictions).kept
+
+    /** To samo co [apply], ale zwraca też usunięte ramki, żeby można je było zapisać i sprawdzić. */
+    fun split(predictions: List<Prediction>): Split {
         val kept = ArrayList<Prediction>()
+        val removed = ArrayList<Pair<Prediction, Prediction>>()
         predictions.sortedByDescending { it.confidence }.forEach { candidate ->
-            if (kept.none { isDuplicate(it, candidate) }) kept += candidate
+            val keeper = kept.firstOrNull { isDuplicate(it, candidate) }
+            if (keeper == null) kept += candidate else removed += candidate to keeper
         }
-        return kept
+        return Split(kept, removed)
     }
 
     private fun isDuplicate(a: Prediction, b: Prediction): Boolean {

@@ -229,7 +229,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     private fun render(state: HomeUiState) {
         when (state) {
             is HomeUiState.Loading -> renderLoading(state.setNum)
-            is HomeUiState.Success -> renderSuccess(state.setNum, state.parts)
+            is HomeUiState.Success -> renderSuccess(state.setNum, state.parts, state.fromCache)
             is HomeUiState.Error -> renderError(state.setNum, state.reason)
         }
     }
@@ -245,16 +245,22 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         status.visibility = View.GONE
     }
 
-    private fun renderSuccess(setNum: String, parts: List<PartRow>) {
+    private fun renderSuccess(setNum: String, parts: List<PartRow>, fromCache: Boolean) {
         adapter.submitList(parts)
 
         setTitle.text = getString(R.string.set_title_format, setNum)
-        setSubtitle.text = getString(
+        val summary = getString(
             R.string.summary_format,
             parts.distinctBy { it.partNum }.size,
             parts.size,
             parts.sumOf { it.required }
         )
+        // Brak internetu: lista z pamięci telefonu – użytkownik powinien o tym wiedzieć.
+        setSubtitle.text = if (fromCache) {
+            summary + "\n" + getString(R.string.set_from_cache_notice)
+        } else {
+            summary
+        }
         loadButton.isEnabled = true
 
         progress.visibility = View.GONE

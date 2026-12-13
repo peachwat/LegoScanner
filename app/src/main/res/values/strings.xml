@@ -111,4 +111,37 @@
     <string name="palette_pink_short">Lawenda</string>
     <string name="palette_lemon_short">Cytryna</string>
     <string name="palette_green_short">Szmaragd</string>
+
+    <!-- Pomiary: odrzucone automatycznie, weryfikacja zdjęcia, pamięć telefonu -->
+    <string name="status_restored">przywrócone z odrzuconych</string>
+    <string name="status_corrected_from_format">%1$s (było: %2$s, %3$s)</string>
+    <string name="set_from_cache_notice">Lista elementów z pamięci telefonu (brak połączenia z Rebrickable)</string>
+    <string name="rejected_show_format">Odrzucone (%1$d)</string>
+    <string name="rejected_hide">Wróć do wykrytych</string>
+    <string name="rejected_name_format">%1$s · %2$s</string>
+    <string name="rejected_not_in_set_name">spoza zestawu</string>
+    <string name="rejected_meta_format">pewność %1$d%% · %2$s</string>
+    <string name="reject_reason_low">odrzucone: niska pewność</string>
+    <string name="reject_reason_not_in_set">odrzucone: spoza zestawu</string>
+    <string name="reject_reason_duplicate_format">odrzucone: duplikat ramki %1$s</string>
+    <string name="reject_verdict_none">nie sprawdzono</string>
+    <string name="reject_verdict_correct">słusznie odrzucone</string>
+    <string name="reject_verdict_wrong">błędnie odrzucone (przywrócone)</string>
+    <string name="reject_mark_correct">Słusznie</string>
+    <string name="reject_mark_wrong">Błędnie – to klocek z zestawu</string>
+    <string name="restore_pick_subtitle_format">Odrzucono: %1$s (%2$d%%). Wybierz klocek, który leży w tym miejscu.</string>
+    <string name="verify_button">Zakończ sprawdzanie</string>
+    <string name="verify_done">Sprawdzone ✓</string>
+    <string name="verify_done_count_format">Sprawdzone ✓ (%1$d szt.)</string>
+    <string name="verify_title">Zdjęcie sprawdzone?</string>
+    <string name="verify_message">Potwierdź, że sprawdziłaś wszystkie wykrycia, także zaliczone automatycznie (błędne poprawione przyciskiem „Zmień”), wszystkie odrzucone oraz zaznaczyłaś pominięte klocki. Podaj, ile klocków leży na zdjęciu.</string>
+    <string name="verify_count_hint">Liczba klocków na zdjęciu</string>
+    <string name="verify_confirm">Zapisz</string>
+    <string name="history_analysis_title_format">Analiza %1$d · %2$s</string>
+    <string name="history_record_measurement_format">%1$s · %2$s · %3$s</string>
+    <string name="history_verified">sprawdzone</string>
+    <string name="history_not_verified">niesprawdzone</string>
+    <string name="history_record_restored"> · przywrócone z odrzuconych: %1$d</string>
+    <string name="history_detail_original_format">system rozpoznał: %1$s, %2$s</string>
+    <string name="history_detail_rejected_header">Odrzucone automatycznie:</string>
 </resources>
